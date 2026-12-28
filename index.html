@@ -2,6 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>🎮 小游戏合集</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -14,39 +15,60 @@
   }
   h1 { font-size:36px; margin-bottom:8px; letter-spacing:6px; }
   .sub { color:#666; margin-bottom:40px; }
+  .section { width:100%; max-width:800px; margin-bottom:32px; }
+  .section-title {
+    font-size:20px; margin-bottom:16px; color:#aaa;
+    border-bottom:1px solid #333; padding-bottom:8px;
+  }
   .grid {
     display:grid;
-    grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
-    gap:20px;
-    max-width:800px; width:100%;
+    grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
+    gap:16px;
   }
   .card {
     background:#1a1a2e; border:2px solid #333; border-radius:12px;
-    padding:32px 20px; text-align:center; cursor:pointer;
+    padding:28px 16px; text-align:center; cursor:pointer;
     transition:transform .2s,border-color .2s;
     text-decoration:none; color:#e0e0e0;
   }
   .card:hover { transform:translateY(-4px); border-color:#0f0; }
-  .card .icon { font-size:48px; margin-bottom:12px; }
-  .card .name { font-size:20px; font-weight:bold; margin-bottom:6px; }
-  .card .desc { font-size:13px; color:#888; }
+  .card .icon { font-size:44px; margin-bottom:10px; }
+  .card .name { font-size:18px; font-weight:bold; margin-bottom:4px; }
+  .card .desc { font-size:12px; color:#888; }
 </style>
 </head>
 <body>
 <h1>🎮 小游戏合集</h1>
 <p class="sub">无聊的时候来一把</p>
-<div class="grid">
-  <a class="card" href="games/snake.html">
-    <div class="icon">🐍</div>
-    <div class="name">贪吃蛇</div>
-    <div class="desc">经典耐玩，越吃越快</div>
-  </a>
-  <a class="card" href="games/2048.html">
-    <div class="icon">🔢</div>
-    <div class="name">2048</div>
-    <div class="desc">滑动合并，挑战2048</div>
-  </a>
-  <!-- 更多游戏往这里加 -->
+
+<div class="section">
+  <div class="section-title">📱 手机端 · 滑动操作</div>
+  <div class="grid">
+    <a class="card" href="games/2048.html">
+      <div class="icon">🔢</div>
+      <div class="name">2048</div>
+      <div class="desc">滑动合并，挑战2048</div>
+    </a>
+  </div>
 </div>
+
+<div class="section">
+  <div class="section-title">💻 电脑端 · 键盘操作</div>
+  <div class="grid">
+    <a class="card" href="games/snake.html">
+      <div class="icon">🐍</div>
+      <div class="name">贪吃蛇</div>
+      <div class="desc">经典耐玩，越吃越快</div>
+    </a>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">🎯 更多游戏</div>
+  <div class="grid">
+    <!-- 新游戏往这里加 -->
+  </div>
+</div>
+
 </body>
 </html>
