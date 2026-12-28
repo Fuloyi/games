@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0f0f1a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>消除大西瓜</title>
+<title>合成大西瓜</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   html, body { height:100%; overflow:hidden; }
@@ -56,7 +56,7 @@
 </head>
 <body>
 <a id="back" href="../index.html">← 返回首页</a>
-<h1>🍉 消除大西瓜</h1>
+<h1>🍉 合成大西瓜</h1>
 <div id="scoreboard">得分: <span id="score">0</span> &nbsp;|&nbsp; 最高: <span id="best">0</span></div>
 
 <div id="game-wrap">
@@ -70,7 +70,7 @@
 <div id="hint">左右滑动瞄准 · 松手或点击落下</div>
 
 <div id="overlay">
-  <h2 id="ovTitle">消除大西瓜</h2>
+  <h2 id="ovTitle">合成大西瓜</h2>
   <p id="ovText">相同水果碰到一起会合成更大的水果！</p>
   <button id="ovBtn">开 始</button>
 </div>
@@ -79,27 +79,26 @@
 (() => {
   // ---- constants ----
   const FRUITS = [
-    { name:'樱桃',   r:16, color:'#ff6b6b', dark:'#c0392b', emoji:'🍒' },
-    { name:'草莓',   r:24, color:'#ff4757', dark:'#c0392b', emoji:'🍓' },
-    { name:'葡萄',   r:32, color:'#a55eea', dark:'#8854d0', emoji:'🍇' },
-    { name:'橙子',   r:40, color:'#ff9f43', dark:'#e67e22', emoji:'🍊' },
-    { name:'柠檬',   r:48, color:'#feca57', dark:'#f39c12', emoji:'🍋' },
-    { name:'猕猴桃', r:56, color:'#2ed573', dark:'#27ae60', emoji:'🥝' },
-    { name:'番茄',   r:64, color:'#ff6348', dark:'#e74c3c', emoji:'🍅' },
-    { name:'桃子',   r:72, color:'#ffb8b8', dark:'#ff9f9f', emoji:'🍑' },
-    { name:'菠萝',   r:82, color:'#f9ca24', dark:'#f0932b', emoji:'🍍' },
-    { name:'椰子',   r:92, color:'#8d6e63', dark:'#6d4c41', emoji:'🥥' },
+    { name:'樱桃',   r:16,  color:'#ff6b6b', dark:'#c0392b', emoji:'🍒' },
+    { name:'草莓',   r:24,  color:'#ff4757', dark:'#c0392b', emoji:'🍓' },
+    { name:'葡萄',   r:32,  color:'#a55eea', dark:'#8854d0', emoji:'🍇' },
+    { name:'橙子',   r:40,  color:'#ff9f43', dark:'#e67e22', emoji:'🍊' },
+    { name:'柠檬',   r:48,  color:'#feca57', dark:'#f39c12', emoji:'🍋' },
+    { name:'猕猴桃', r:56,  color:'#2ed573', dark:'#27ae60', emoji:'🥝' },
+    { name:'番茄',   r:64,  color:'#ff6348', dark:'#e74c3c', emoji:'🍅' },
+    { name:'桃子',   r:72,  color:'#ffb8b8', dark:'#ff9f9f', emoji:'🍑' },
+    { name:'菠萝',   r:82,  color:'#f9ca24', dark:'#f0932b', emoji:'🍍' },
+    { name:'椰子',   r:92,  color:'#8d6e63', dark:'#6d4c41', emoji:'🥥' },
     { name:'西瓜',   r:104, color:'#2ecc71', dark:'#27ae60', emoji:'🍉' },
   ];
 
   const W = 400, H = 560;
-  const WALL_T = 4, WALL_B = 4, WALL_L = 4, WALL_R = 4;
-  const DROP_Y = 40;
-  const GRAVITY = 0.35;
-  const BOUNCE = 0.3;
-  const FRICTION = 0.98;
+  const WALL = 4;
+  const DROP_Y = 50;
+  const GRAVITY = 0.4;
+  const MERGE_DIST = 0.9; // merge when dist < (r1+r2) * this
 
-  // ---- canvas setup ----
+  // ---- canvas ----
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
@@ -112,7 +111,6 @@
   const nextCanvas = document.getElementById('next');
   const nctx = nextCanvas.getContext('2d');
 
-  // responsive scale
   function fitScreen() {
     const maxW = Math.min(window.innerWidth - 24, 420);
     const scale = maxW / W;
@@ -122,7 +120,7 @@
   fitScreen();
   window.addEventListener('resize', fitScreen);
 
-  // ---- game state ----
+  // ---- state ----
   let balls = [];
   let particles = [];
   let score = 0, best = 0;
@@ -130,6 +128,7 @@
   let aimX = W / 2;
   let canDrop = true, gameOver = false, running = false;
   let animationId = null;
+  let highTimer = 0;
 
   try { best = parseInt(localStorage.getItem('watermelon_best')) || 0; } catch(e) {}
 
@@ -150,10 +149,10 @@
   }
 
   function randFruit() {
-    // first few levels more common
-    const weights = [30, 25, 18, 12, 8, 4, 2, 1, 0.5, 0.3, 0.2];
+    // only first 5 types drop
+    const weights = [28, 24, 18, 14, 10, 4, 2];
     let total = 0;
-    for (let i = 0; i < 5; i++) total += weights[i]; // only first 5 for drop
+    for (let i = 0; i < 5; i++) total += weights[i];
     let r = Math.random() * total;
     for (let i = 0; i < 5; i++) {
       r -= weights[i];
@@ -163,7 +162,7 @@
   }
 
   function newBall(type, x, y) {
-    return { type, x, y, vx:0, vy:0, r:FRUITS[type].r, settled:false };
+    return { type, x, y, vx:0, vy:0, r:FRUITS[type].r, fresh:true };
   }
 
   function init() {
@@ -176,6 +175,7 @@
     canDrop = true;
     gameOver = false;
     running = true;
+    highTimer = 0;
     overlay.classList.add('hidden');
     updateScore();
     drawNext();
@@ -185,93 +185,97 @@
   function drop() {
     if (!canDrop || gameOver) return;
     const b = newBall(currentFruit, aimX, DROP_Y);
-    b.vy = 2;
+    b.vy = 1;
     balls.push(b);
     currentFruit = nextFruit;
     nextFruit = randFruit();
     drawNext();
     canDrop = false;
-    setTimeout(() => { canDrop = true; }, 500);
+    setTimeout(() => { canDrop = true; }, 450);
   }
 
   function mergeBalls(a, b) {
     const newType = a.type + 1;
-    const nx = (a.x + b.x) / 2;
-    const ny = (a.y + b.y) / 2;
+    const nx = (a.x * a.r + b.x * b.r) / (a.r + b.r);
+    const ny = (a.y * a.r + b.y * b.r) / (a.r + b.r);
     const nvx = (a.vx + b.vx) / 2;
     const nvy = (a.vy + b.vy) / 2;
 
-    // remove old
     balls = balls.filter(x => x !== a && x !== b);
 
     // particles
-    for (let i = 0; i < 12; i++) {
-      const angle = (Math.PI * 2 * i) / 12;
+    for (let i = 0; i < 16; i++) {
+      const angle = (Math.PI * 2 * i) / 16;
+      const speed = 2 + Math.random() * 2;
       particles.push({
         x: nx, y: ny,
-        vx: Math.cos(angle) * 3,
-        vy: Math.sin(angle) * 3,
-        life: 20,
-        color: FRUITS[a.type].color
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1,
+        life: 25,
+        color: FRUITS[Math.min(a.type, FRUITS.length - 1)].color
       });
     }
 
     if (newType < FRUITS.length) {
       const nb = newBall(newType, nx, ny);
-      nb.vx = nvx; nb.vy = nvy;
+      nb.vx = nvx * 0.3;
+      nb.vy = nvy * 0.3 - 1;
       balls.push(nb);
       score += (newType + 1) * 10;
     } else {
-      // merged max fruit, big bonus
-      score += 500;
+      score += 1000;
     }
     updateScore();
   }
 
-  function checkMerge() {
+  function findMergePair() {
     for (let i = 0; i < balls.length; i++) {
       for (let j = i + 1; j < balls.length; j++) {
         const a = balls[i], b = balls[j];
         if (a.type !== b.type) continue;
         const dx = b.x - a.x, dy = b.y - a.y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
-        if (dist < (a.r + b.r) * 0.85) {
-          mergeBalls(a, b);
-          return true;
-        }
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < (a.r + b.r) * MERGE_DIST) return [a, b];
       }
     }
-    return false;
+    return null;
   }
 
   function physics() {
+    // merge first
+    let pair;
+    while ((pair = findMergePair())) mergeBalls(pair[0], pair[1]);
+
+    // physics
     for (const b of balls) {
       b.vy += GRAVITY;
+      b.vx *= 0.995;
+      b.vy *= 0.995;
       b.x += b.vx;
       b.y += b.vy;
 
       // walls
-      if (b.x - b.r < WALL_L) { b.x = WALL_L + b.r; b.vx = Math.abs(b.vx) * BOUNCE; }
-      if (b.x + b.r > W - WALL_R) { b.x = W - WALL_R - b.r; b.vx = -Math.abs(b.vx) * BOUNCE; }
-      if (b.y + b.r > H - WALL_B) { b.y = H - WALL_B - b.r; b.vy = -Math.abs(b.vy) * BOUNCE; b.vx *= FRICTION; }
+      if (b.x - b.r < WALL) { b.x = WALL + b.r; b.vx = 0; }
+      if (b.x + b.r > W - WALL) { b.x = W - WALL - b.r; b.vx = 0; }
+      if (b.y + b.r > H - WALL) { b.y = H - WALL - b.r; b.vy = 0; b.vx *= 0.9; }
 
-      // ball-ball collision
+      // ball-ball: push apart (no bounce)
       for (const o of balls) {
         if (o === b) continue;
         const dx = o.x - b.x, dy = o.y - b.y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
+        const dist = Math.sqrt(dx * dx + dy * dy);
         const minDist = b.r + o.r;
-        if (dist < minDist && dist > 0) {
+        if (dist < minDist && dist > 0.01) {
           const overlap = (minDist - dist) / 2;
           const nx = dx / dist, ny = dy / dist;
           b.x -= nx * overlap; b.y -= ny * overlap;
           o.x += nx * overlap; o.y += ny * overlap;
 
-          // simple impulse
-          const dvx = o.vx - b.vx, dvy = o.vy - b.vy;
-          const dot = dvx * nx + dvy * ny;
+          // velocity exchange
+          const relVx = o.vx - b.vx, relVy = o.vy - b.vy;
+          const dot = relVx * nx + relVy * ny;
           if (dot < 0) {
-            const impulse = dot * 0.5;
+            const impulse = dot * 0.15;
             b.vx += impulse * nx; b.vy += impulse * ny;
             o.vx -= impulse * nx; o.vy -= impulse * ny;
           }
@@ -279,76 +283,82 @@
       }
     }
 
-    // merge check
-    let merged = true;
-    while (merged) merged = checkMerge();
-
-    // game over: ball above line too long
+    // game over check: any ball above line and settled
+    let high = false;
     for (const b of balls) {
-      if (b.y - b.r < 30 && Math.abs(b.vy) < 0.5 && b.y > 60) {
-        // settled too high
+      if (b.y - b.r < 35 && Math.abs(b.vy) < 0.8 && b.y > 50) {
+        high = true;
+        break;
+      }
+    }
+    if (high) {
+      highTimer++;
+      if (highTimer > 90) { // ~1.5 seconds
         endGame();
         return;
       }
+    } else {
+      highTimer = 0;
     }
   }
 
   function drawFruit(c, type, x, y, r) {
     const f = FRUITS[type];
     // shadow
-    c.fillStyle = 'rgba(0,0,0,.25)';
+    c.fillStyle = 'rgba(0,0,0,.2)';
     c.beginPath();
-    c.ellipse(x + r*0.1, y + r*0.15, r*0.95, r*0.9, 0, 0, Math.PI*2);
+    c.ellipse(x + r * 0.08, y + r * 0.12, r * 0.92, r * 0.88, 0, 0, Math.PI * 2);
     c.fill();
 
     // body
-    const grad = c.createRadialGradient(x - r*0.3, y - r*0.3, r*0.1, x, y, r);
+    const grad = c.createRadialGradient(x - r * 0.25, y - r * 0.25, r * 0.1, x, y, r);
     grad.addColorStop(0, f.color);
     grad.addColorStop(1, f.dark);
     c.fillStyle = grad;
     c.beginPath();
-    c.arc(x, y, r, 0, Math.PI*2);
+    c.arc(x, y, r, 0, Math.PI * 2);
     c.fill();
 
     // highlight
-    c.fillStyle = 'rgba(255,255,255,.2)';
+    c.fillStyle = 'rgba(255,255,255,.18)';
     c.beginPath();
-    c.ellipse(x - r*0.25, y - r*0.3, r*0.35, r*0.2, -0.5, 0, Math.PI*2);
+    c.ellipse(x - r * 0.22, y - r * 0.28, r * 0.3, r * 0.18, -0.5, 0, Math.PI * 2);
     c.fill();
 
     // emoji
-    c.font = `${r * 1.1}px sans-serif`;
+    c.font = `${r * 1.0}px sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(f.emoji, x, y + r*0.05);
+    c.fillText(f.emoji, x, y + r * 0.03);
   }
 
   function draw() {
-    // bg
     ctx.fillStyle = '#1a1a2e';
     ctx.fillRect(0, 0, W, H);
 
     // walls
     ctx.fillStyle = '#333';
-    ctx.fillRect(0, 0, WALL_L, H);
-    ctx.fillRect(W - WALL_R, 0, WALL_R, H);
-    ctx.fillRect(0, H - WALL_B, W, WALL_B);
+    ctx.fillRect(0, 0, WALL, H);
+    ctx.fillRect(W - WALL, 0, WALL, H);
+    ctx.fillRect(0, H - WALL, W, WALL);
 
     // danger line
-    ctx.strokeStyle = 'rgba(255,71,87,.4)';
+    ctx.strokeStyle = highTimer > 0 ? 'rgba(255,71,87,.9)' : 'rgba(255,71,87,.35)';
+    ctx.lineWidth = highTimer > 0 ? 2 : 1;
     ctx.setLineDash([6, 6]);
     ctx.beginPath();
-    ctx.moveTo(WALL_L, 30);
-    ctx.lineTo(W - WALL_R, 30);
+    ctx.moveTo(WALL, 35);
+    ctx.lineTo(W - WALL, 35);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.lineWidth = 1;
 
     // aim line
     if (canDrop && !gameOver && currentFruit !== null) {
-      ctx.strokeStyle = 'rgba(255,255,255,.25)';
+      ctx.strokeStyle = 'rgba(255,255,255,.2)';
       ctx.setLineDash([4, 6]);
       ctx.beginPath();
-      ctx.moveTo(aimX, DROP_Y);
+      ctx.moveTo(aimX, DROP_Y + FRUITS[currentFruit].r);
       ctx.lineTo(aimX, H - 20);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -359,17 +369,17 @@
 
     // particles
     for (const p of particles) {
-      ctx.globalAlpha = p.life / 20;
+      ctx.globalAlpha = p.life / 25;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 4, 0, Math.PI*2);
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    // current fruit preview
+    // current preview
     if (canDrop && !gameOver && currentFruit !== null) {
-      drawFruit(ctx, currentFruit, aimX, DROP_Y, FRUITS[currentFruit].r * 0.8);
+      drawFruit(ctx, currentFruit, aimX, DROP_Y, FRUITS[currentFruit].r * 0.75);
     }
   }
 
@@ -377,7 +387,7 @@
     nctx.fillStyle = '#1a1a2e';
     nctx.fillRect(0, 0, 88, 88);
     if (nextFruit !== null) {
-      drawFruit(nctx, nextFruit, 44, 44, Math.min(FRUITS[nextFruit].r, 36));
+      drawFruit(nctx, nextFruit, 44, 44, Math.min(FRUITS[nextFruit].r, 34));
     }
   }
 
@@ -386,9 +396,8 @@
     physics();
     draw();
 
-    // update particles
     particles = particles.filter(p => {
-      p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.life--;
+      p.x += p.vx; p.y += p.vy; p.vy += 0.08; p.life--;
       return p.life > 0;
     });
 
@@ -409,7 +418,9 @@
   function setAim(clientX) {
     const rect = canvas.getBoundingClientRect();
     const scaleX = W / rect.width;
-    aimX = Math.max(WALL_L + FRUITS[currentFruit].r, Math.min(W - WALL_R - FRUITS[currentFruit].r, (clientX - rect.left) * scaleX));
+    const x = (clientX - rect.left) * scaleX;
+    const r = FRUITS[currentFruit].r;
+    aimX = Math.max(WALL + r, Math.min(W - WALL - r, x));
   }
 
   canvas.addEventListener('mousemove', e => setAim(e.clientX));
@@ -430,16 +441,14 @@
     drop();
   }, { passive: false });
 
-  // keyboard
   document.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft')  aimX = Math.max(WALL_L + 20, aimX - 15);
-    if (e.key === 'ArrowRight') aimX = Math.min(W - WALL_R - 20, aimX + 15);
+    if (e.key === 'ArrowLeft')  aimX = Math.max(WALL + 20, aimX - 15);
+    if (e.key === 'ArrowRight') aimX = Math.min(W - WALL - 20, aimX + 15);
     if (e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); drop(); }
   });
 
   ovBtn.addEventListener('click', init);
 
-  // prevent double-tap zoom
   let lastTouchEnd = 0;
   document.addEventListener('touchend', e => {
     const now = Date.now();
@@ -447,7 +456,6 @@
     lastTouchEnd = now;
   }, { passive: false });
 
-  // initial draw
   drawNext();
   draw();
 })();
