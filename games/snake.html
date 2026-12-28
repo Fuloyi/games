@@ -2,48 +2,61 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>贪吃蛇</title>
-<style>#back{position:fixed;top:12px;left:12px;color:#0f0;text-decoration:none;font-size:14px;z-index:20}</style>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  * { margin:0; padding:0; box-sizing:border-box; }
   body {
-    background: #0f0f1a;
-    color: #e0e0e0;
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    user-select: none;
+    background:#0f0f1a; color:#e0e0e0;
+    font-family:'Segoe UI',system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100vh; user-select:none;
+    padding:16px; overflow:hidden;
+    -webkit-user-select:none;
   }
-  h1 { margin-bottom: 8px; font-size: 28px; letter-spacing: 4px; }
-  #scoreboard { margin-bottom: 12px; font-size: 18px; }
-  #scoreboard span { color: #0f0; font-weight: bold; }
+  #back { position:fixed; top:12px; left:12px; color:#0f0; text-decoration:none; font-size:14px; z-index:20; }
+  h1 { margin:8px 0 4px; font-size:28px; letter-spacing:4px; }
+  #scoreboard { margin-bottom:10px; font-size:18px; }
+  #scoreboard span { color:#0f0; font-weight:bold; }
   canvas {
-    background: #1a1a2e;
-    border: 2px solid #333;
-    border-radius: 8px;
-    display: block;
+    background:#1a1a2e; border:2px solid #333; border-radius:8px;
+    display:block; touch-action:none;
   }
-  #hint { margin-top: 10px; color: #666; font-size: 14px; }
+  #hint { margin-top:8px; color:#666; font-size:13px; }
+
+  /* mobile dpad */
+  #dpad {
+    display:none;
+    margin-top:14px;
+    grid-template-columns:repeat(3,64px);
+    grid-template-rows:repeat(3,64px);
+    gap:6px;
+  }
+  #dpad button {
+    background:#1a1a2e; border:2px solid #333; border-radius:10px;
+    color:#0f0; font-size:24px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #dpad button:active { background:#0f0; color:#000; }
+  #dpad .up    { grid-area:1/2; }
+  #dpad .left  { grid-area:2/1; }
+  #dpad .pause { grid-area:2/2; font-size:16px; }
+  #dpad .right { grid-area:2/3; }
+  #dpad .down  { grid-area:3/2; }
+
   #overlay {
-    position: fixed; inset: 0;
-    background: rgba(0,0,0,.75);
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    z-index: 10;
+    position:fixed; inset:0; background:rgba(0,0,0,.78);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index:10;
   }
-  #overlay.hidden { display: none; }
-  #overlay h2 { font-size: 36px; margin-bottom: 12px; }
-  #overlay p  { font-size: 18px; margin-bottom: 24px; color: #aaa; }
+  #overlay.hidden { display:none; }
+  #overlay h2 { font-size:36px; margin-bottom:12px; }
+  #overlay p  { font-size:18px; margin-bottom:24px; color:#aaa; }
   #overlay button {
-    padding: 10px 36px; font-size: 18px;
-    background: #0f0; color: #000;
-    border: none; border-radius: 6px;
-    cursor: pointer; font-weight: bold;
+    padding:10px 36px; font-size:18px; background:#0f0; color:#000;
+    border:none; border-radius:6px; cursor:pointer; font-weight:bold;
   }
-  #overlay button:hover { background: #0c0; }
 </style>
 </head>
 <body>
@@ -52,6 +65,14 @@
 <div id="scoreboard">得分: <span id="score">0</span> &nbsp;|&nbsp; 最高: <span id="best">0</span></div>
 <canvas id="game" width="400" height="400"></canvas>
 <div id="hint">方向键 / WASD 移动 &nbsp;·&nbsp; 空格 暂停</div>
+
+<div id="dpad">
+  <button class="up"    data-dir="up">▲</button>
+  <button class="left"  data-dir="left">◀</button>
+  <button class="pause" id="dpadPause">⏸</button>
+  <button class="right" data-dir="right">▶</button>
+  <button class="down"  data-dir="down">▼</button>
+</div>
 
 <div id="overlay">
   <h2 id="ovTitle">准备好了吗？</h2>
@@ -64,8 +85,8 @@
   const canvas = document.getElementById('game');
   const ctx    = canvas.getContext('2d');
   const CELL   = 20;
-  const COLS   = canvas.width  / CELL;   // 20
-  const ROWS   = canvas.height / CELL;   // 20
+  const COLS   = canvas.width  / CELL;
+  const ROWS   = canvas.height / CELL;
 
   const scoreEl  = document.getElementById('score');
   const bestEl   = document.getElementById('best');
@@ -73,17 +94,29 @@
   const ovTitle  = document.getElementById('ovTitle');
   const ovText   = document.getElementById('ovText');
   const ovBtn    = document.getElementById('ovBtn');
+  const dpad     = document.getElementById('dpad');
+  const hint     = document.getElementById('hint');
 
-  // ---- state ----
+  // detect touch device
+  const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  if (isTouch) {
+    dpad.style.display = 'grid';
+    hint.textContent = '用下方方向键控制';
+    // shrink canvas on small screens
+    const maxW = Math.min(window.innerWidth - 32, 360);
+    canvas.style.width  = maxW + 'px';
+    canvas.style.height = maxW + 'px';
+  }
+
   let snake, dir, nextDir, food, score, best = 0;
   let speed, timer = null, paused = false, running = false;
 
   function init() {
-    snake  = [{x:10,y:10},{x:9,y:10},{x:8,y:10}];
-    dir    = {x:1,y:0};
-    nextDir= {x:1,y:0};
-    score  = 0;
-    speed  = 140;
+    snake   = [{x:10,y:10},{x:9,y:10},{x:8,y:10}];
+    dir     = {x:1,y:0};
+    nextDir = {x:1,y:0};
+    score   = 0;
+    speed   = 140;
     spawnFood();
     updateScore();
     draw();
@@ -104,24 +137,17 @@
     bestEl.textContent  = best;
   }
 
-  // ---- game loop ----
   function tick() {
     dir = nextDir;
     const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
-
-    // wall collision
     if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) return gameOver();
-    // self collision
     if (snake.some(s => s.x===head.x && s.y===head.y)) return gameOver();
-
     snake.unshift(head);
-
     if (head.x===food.x && head.y===food.y) {
       score += 10;
       if (score > best) best = score;
       updateScore();
       spawnFood();
-      // speed up slightly (cap at 60ms)
       if (speed > 60) {
         speed -= 3;
         clearInterval(timer);
@@ -130,31 +156,22 @@
     } else {
       snake.pop();
     }
-
     draw();
   }
 
-  // ---- render ----
   function draw() {
-    // background
     ctx.fillStyle = '#1a1a2e';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // subtle grid
     ctx.strokeStyle = '#22223a';
-    for (let x=0; x<COLS; x++) {
-      for (let y=0; y<ROWS; y++) {
+    for (let x=0; x<COLS; x++)
+      for (let y=0; y<ROWS; y++)
         ctx.strokeRect(x*CELL, y*CELL, CELL, CELL);
-      }
-    }
 
-    // food
     ctx.fillStyle = '#ff4757';
     ctx.beginPath();
     ctx.arc(food.x*CELL + CELL/2, food.y*CELL + CELL/2, CELL/2 - 2, 0, Math.PI*2);
     ctx.fill();
 
-    // snake
     snake.forEach((seg, i) => {
       const ratio = 1 - i / snake.length;
       const g = Math.floor(180 + 75 * ratio);
@@ -164,7 +181,6 @@
     });
   }
 
-  // ---- control ----
   function start() {
     if (running) return;
     running = true;
@@ -174,9 +190,7 @@
   }
 
   function gameOver() {
-    clearInterval(timer);
-    timer   = null;
-    running = false;
+    clearInterval(timer); timer = null; running = false;
     ovTitle.textContent = '游戏结束';
     ovText.textContent  = `得分: ${score}　最高: ${best}`;
     ovBtn.textContent   = '再来一局';
@@ -184,58 +198,60 @@
   }
 
   function togglePause() {
-    if (!running) return;
+    if (!running && !paused) return;
     if (paused) {
       timer = setInterval(tick, speed);
       overlay.classList.add('hidden');
       paused = false;
     } else {
-      clearInterval(timer);
-      timer = null;
+      clearInterval(timer); timer = null;
       ovTitle.textContent = '已暂停';
-      ovText.textContent  = '按空格键或点击按钮继续';
+      ovText.textContent  = '点击按钮继续';
       ovBtn.textContent   = '继 续';
       overlay.classList.remove('hidden');
       paused = true;
     }
   }
 
-  // ---- input ----
+  function setDir(dx, dy) {
+    if (!running && !paused) { init(); start(); }
+    if (dx === -dir.x && dy === -dir.y) return;
+    nextDir = {x:dx, y:dy};
+  }
+
+  // keyboard
   const KEYS = {
     ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0],
     w:[0,-1], s:[0,1], a:[-1,0], d:[1,0],
     W:[0,-1], S:[0,1], A:[-1,0], D:[1,0],
   };
-
   document.addEventListener('keydown', e => {
     if (e.key === ' ') {
       e.preventDefault();
-      if (!running && !paused && overlay.classList.contains('hidden')===false && ovTitle.textContent==='准备好了吗？') { init(); start(); return; }
       if (!running && !paused) { init(); start(); return; }
       togglePause();
       return;
     }
-
     const d = KEYS[e.key];
     if (!d) return;
     e.preventDefault();
-
-    // start on first direction key
-    if (!running && !paused) { init(); start(); }
-
-    const [dx, dy] = d;
-    // prevent 180° turn
-    if (dx === -dir.x && dy === -dir.y) return;
-    nextDir = {x:dx, y:dy};
+    setDir(d[0], d[1]);
   });
+
+  // dpad buttons
+  const DIRS = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] };
+  dpad.querySelectorAll('[data-dir]').forEach(btn => {
+    btn.addEventListener('touchstart', e => { e.preventDefault(); const [dx,dy] = DIRS[btn.dataset.dir]; setDir(dx,dy); }, {passive:false});
+    btn.addEventListener('click',      e => { e.preventDefault(); const [dx,dy] = DIRS[btn.dataset.dir]; setDir(dx,dy); });
+  });
+  document.getElementById('dpadPause').addEventListener('touchstart', e => { e.preventDefault(); togglePause(); }, {passive:false});
+  document.getElementById('dpadPause').addEventListener('click',      e => { e.preventDefault(); togglePause(); });
 
   ovBtn.addEventListener('click', () => {
     if (paused) { togglePause(); return; }
-    init();
-    start();
+    init(); start();
   });
 
-  // ---- boot ----
   init();
 })();
 </script>
