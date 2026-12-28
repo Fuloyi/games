@@ -30,6 +30,9 @@
     grid-template-columns:repeat(2, 1fr);
     gap:16px; width:100%; max-width:480px;
   }
+  @media (min-width: 640px) {
+    .grid { grid-template-columns:repeat(3, 1fr); max-width:720px; }
+  }
   .card {
     background:#1a1a2e; border:2px solid #333; border-radius:12px;
     padding:22px 12px; text-align:center; cursor:pointer;
@@ -76,6 +79,11 @@
     <div class="icon">🧊</div>
     <div class="name">打砖块</div>
     <div class="desc">弹球消除所有砖块</div>
+  </a>
+  <a class="card" href="games/watermelon.html">
+    <div class="icon">🍉</div>
+    <div class="name">消除大西瓜</div>
+    <div class="desc">相同水果合成更大水果</div>
   </a>
 </div>
 

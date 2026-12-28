@@ -7,7 +7,8 @@ const ASSETS = [
   './games/2048.html',
   './games/snake.html',
   './games/tetris.html',
-  './games/breakout.html'
+  './games/breakout.html',
+  './games/watermelon.html'
 ];
 
 self.addEventListener('install', e => {
