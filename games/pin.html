@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>见缝插针</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; }
+  body {
+    background:#0f0f1a; color:#e0e0e0;
+    font-family:'Segoe UI',system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    padding:12px; user-select:none; -webkit-user-select:none;
+    touch-action:none;
+  }
+  #back { position:fixed; top:12px; left:12px; color:#0f0; text-decoration:none; font-size:14px; z-index:20; }
+  h1 { font-size:22px; margin:4px 0 2px; }
+  #scoreboard { font-size:14px; margin-bottom:6px; }
+  #scoreboard span { color:#0f0; font-weight:bold; }
+  canvas { display:block; border-radius:8px; touch-action:none; }
+  #overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,.82);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index:10;
+  }
+  #overlay.hidden { display:none; }
+  #overlay h2 { font-size:32px; margin-bottom:10px; }
+  #overlay p  { font-size:16px; margin-bottom:20px; color:#aaa; }
+  #overlay button {
+    padding:10px 32px; font-size:16px; background:#0f0; color:#000;
+    border:none; border-radius:6px; cursor:pointer; font-weight:bold;
+  }
+  #hint { margin-top:6px; color:#666; font-size:12px; }
+</style>
+</head>
+<body>
+<a id="back" href="../index.html">← 返回首页</a>
+<h1>🎯 见缝插针</h1>
+<div id="scoreboard">关卡: <span id="level">1</span> &nbsp;|&nbsp; 最高: <span id="best">0</span></div>
+<canvas id="game"></canvas>
+<div id="hint">点击屏幕发射针</div>
+
+<div id="overlay">
+  <h2 id="ovTitle">见缝插针</h2>
+  <p id="ovText">把所有针插到旋转球上，不能碰到其他针！</p>
+  <button id="ovBtn">开 始</button>
+</div>
+
+<script>
+(() => {
+  const W = 400, H = 500;
+  const CENTER_X = W / 2, CENTER_Y = 180;
+  const BALL_R = 50;
+  const PIN_LEN = 80;
+  const PIN_R = 4;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.scale(dpr, dpr);
+
+  function fitScreen() {
+    const maxW = Math.min(window.innerWidth - 24, 420);
+    const scale = maxW / W;
+    canvas.style.width = W * scale + 'px';
+    canvas.style.height = H * scale + 'px';
+  }
+  fitScreen();
+  window.addEventListener('resize', fitScreen);
+
+  let pins = [];        // angles on ball
+  let flying = [];      // pins being fired
+  let level = 0, best = 0;
+  let rotation = 0, rotSpeed = 1.5;
+  let pinsLeft = 0, totalPins = 0;
+  let running = false, gameOver = false;
+  let animationId = null;
+
+  try { best = parseInt(localStorage.getItem('pin_best')) || 0; } catch(e) {}
+
+  const levelEl = document.getElementById('level');
+  const bestEl = document.getElementById('best');
+  const overlay = document.getElementById('overlay');
+  const ovTitle = document.getElementById('ovTitle');
+  const ovText = document.getElementById('ovText');
+  const ovBtn = document.getElementById('ovBtn');
+
+  function updateUI() {
+    levelEl.textContent = level;
+    bestEl.textContent = best;
+    if (level > best) {
+      best = level;
+      try { localStorage.setItem('pin_best', best); } catch(e) {}
+    }
+  }
+
+  function init() {
+    level = 1;
+    startLevel();
+  }
+
+  function startLevel() {
+    pins = [];
+    flying = [];
+    rotation = 0;
+    // base pins already on ball
+    const baseCount = Math.min(3 + level, 8);
+    for (let i = 0; i < baseCount; i++) {
+      pins.push((Math.PI * 2 * i) / baseCount);
+    }
+    totalPins = 5 + level * 2;
+    pinsLeft = totalPins;
+    rotSpeed = 1.2 + level * 0.15;
+    if (level > 3) rotSpeed *= (Math.random() < 0.5 ? 1 : -1);
+    running = true;
+    gameOver = false;
+    overlay.classList.add('hidden');
+    updateUI();
+    loop();
+  }
+
+  function fire() {
+    if (!running || pinsLeft <= 0) return;
+    flying.push({ y: H - 20, hit: false });
+    pinsLeft--;
+  }
+
+  function checkHit(f) {
+    // pin tip position
+    const tipY = f.y - PIN_LEN;
+    const dx = CENTER_X - CENTER_X;
+    const dy = tipY - CENTER_Y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < BALL_R + PIN_R + 2 && dist > BALL_R - 20) {
+      // check angle collision
+      let angle = Math.atan2(tipY - CENTER_Y, 0);
+      // normalize
+      angle = angle - rotation;
+      while (angle < 0) angle += Math.PI * 2;
+      while (angle > Math.PI * 2) angle -= Math.PI * 2;
+
+      for (const p of pins) {
+        let diff = Math.abs(angle - p);
+        if (diff > Math.PI) diff = Math.PI * 2 - diff;
+        if (diff < 0.12) return false; // hit existing pin
+      }
+      return true;
+    }
+    return null;
+  }
+
+  function physics() {
+    rotation += rotSpeed * 0.02;
+
+    for (const f of flying) {
+      if (f.hit) continue;
+      f.y -= 8;
+      const result = checkHit(f);
+      if (result === true) {
+        f.hit = true;
+        // calculate current angle
+        let angle = Math.atan2(f.y - PIN_LEN - CENTER_Y, 0) - rotation;
+        while (angle < 0) angle += Math.PI * 2;
+        pins.push(angle);
+      } else if (result === false) {
+        endGame();
+        return;
+      }
+      if (f.y < -PIN_LEN) {
+        // missed everything
+        f.hit = true;
+      }
+    }
+    flying = flying.filter(f => !f.hit || f.y > -PIN_LEN);
+
+    // level complete
+    if (pinsLeft <= 0 && flying.length === 0) {
+      level++;
+      setTimeout(startLevel, 500);
+      running = false;
+    }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, W, H);
+
+    // center ball
+    ctx.save();
+    ctx.translate(CENTER_X, CENTER_Y);
+    ctx.rotate(rotation);
+    const grad = ctx.createRadialGradient(-10, -10, 5, 0, 0, BALL_R);
+    grad.addColorStop(0, '#2a2a4a');
+    grad.addColorStop(1, '#1a1a2e');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, BALL_R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // pins on ball
+    for (const p of pins) {
+      ctx.save();
+      ctx.rotate(p);
+      ctx.strokeStyle = '#0f0';
+      ctx.lineWidth = PIN_R * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, BALL_R);
+      ctx.lineTo(0, BALL_R + PIN_LEN);
+      ctx.stroke();
+      // pin head
+      ctx.fillStyle = '#0f0';
+      ctx.beginPath();
+      ctx.arc(0, BALL_R + PIN_LEN, PIN_R + 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // flying pins
+    for (const f of flying) {
+      if (f.hit) continue;
+      ctx.strokeStyle = '#0f0';
+      ctx.lineWidth = PIN_R * 2;
+      ctx.beginPath();
+      ctx.moveTo(CENTER_X, f.y);
+      ctx.lineTo(CENTER_X, f.y - PIN_LEN);
+      ctx.stroke();
+      ctx.fillStyle = '#0f0';
+      ctx.beginPath();
+      ctx.arc(CENTER_X, f.y, PIN_R + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // remaining pins indicator
+    ctx.fillStyle = '#666';
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`剩余: ${pinsLeft}`, 20, H - 20);
+
+    // level display on ball
+    ctx.fillStyle = '#0f0';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(level, CENTER_X, CENTER_Y);
+  }
+
+  function loop() {
+    if (!running) return;
+    physics();
+    draw();
+    animationId = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    running = false;
+    gameOver = true;
+    cancelAnimationFrame(animationId);
+    ovTitle.textContent = '游戏结束';
+    ovText.textContent = `到达关卡: ${level}`;
+    ovBtn.textContent = '再来一局';
+    overlay.classList.remove('hidden');
+  }
+
+  canvas.addEventListener('click', fire);
+  canvas.addEventListener('touchstart', e => { e.preventDefault(); fire(); }, { passive: false });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); fire(); }
+  });
+
+  ovBtn.addEventListener('click', init);
+
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', e => {
+    const now = Date.now();
+    if (now - lastTouchEnd < 300) e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false });
+
+  draw();
+})();
+</script>
+</body>
+</html>

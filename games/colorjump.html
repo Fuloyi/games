@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>颜色跳跃</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; }
+  body {
+    background:#0f0f1a; color:#e0e0e0;
+    font-family:'Segoe UI',system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    padding:12px; user-select:none; -webkit-user-select:none;
+    touch-action:none;
+  }
+  #back { position:fixed; top:12px; left:12px; color:#0f0; text-decoration:none; font-size:14px; z-index:20; }
+  h1 { font-size:22px; margin:4px 0 2px; }
+  #scoreboard { font-size:14px; margin-bottom:6px; }
+  #scoreboard span { color:#0f0; font-weight:bold; }
+  canvas { display:block; border-radius:8px; touch-action:none; }
+  #overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,.82);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index:10;
+  }
+  #overlay.hidden { display:none; }
+  #overlay h2 { font-size:32px; margin-bottom:10px; }
+  #overlay p  { font-size:16px; margin-bottom:20px; color:#aaa; }
+  #overlay button {
+    padding:10px 32px; font-size:16px; background:#0f0; color:#000;
+    border:none; border-radius:6px; cursor:pointer; font-weight:bold;
+  }
+  #hint { margin-top:6px; color:#666; font-size:12px; }
+</style>
+</head>
+<body>
+<a id="back" href="../index.html">← 返回首页</a>
+<h1>🎨 颜色跳跃</h1>
+<div id="scoreboard">得分: <span id="score">0</span> &nbsp;|&nbsp; 最高: <span id="best">0</span></div>
+<canvas id="game"></canvas>
+<div id="hint">点击或按空格切换颜色</div>
+
+<div id="overlay">
+  <h2 id="ovTitle">颜色跳跃</h2>
+  <p id="ovText">穿过和你颜色相同的障碍！</p>
+  <button id="ovBtn">开 始</button>
+</div>
+
+<script>
+(() => {
+  const W = 400, H = 500;
+  const COLORS = ['#ff4757', '#2ed573', '#00f5ff', '#feca57'];
+  const COLOR_NAMES = ['红', '绿', '蓝', '黄'];
+  const OBSTACLE_W = 60, OBSTACLE_H = 20;
+  const PLAYER_R = 12;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.scale(dpr, dpr);
+
+  function fitScreen() {
+    const maxW = Math.min(window.innerWidth - 24, 420);
+    const scale = maxW / W;
+    canvas.style.width = W * scale + 'px';
+    canvas.style.height = H * scale + 'px';
+  }
+  fitScreen();
+  window.addEventListener('resize', fitScreen);
+
+  let player, obstacles, particles;
+  let score = 0, best = 0, speed = 3;
+  let running = false, gameOver = false;
+  let animationId = null;
+
+  try { best = parseInt(localStorage.getItem('colorjump_best')) || 0; } catch(e) {}
+
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const overlay = document.getElementById('overlay');
+  const ovTitle = document.getElementById('ovTitle');
+  const ovText = document.getElementById('ovText');
+  const ovBtn = document.getElementById('ovBtn');
+
+  function updateUI() {
+    scoreEl.textContent = score;
+    bestEl.textContent = best;
+    if (score > best) {
+      best = score;
+      try { localStorage.setItem('colorjump_best', best); } catch(e) {}
+    }
+  }
+
+  function init() {
+    player = { x: W / 2, y: H - 80, color: 0 };
+    obstacles = [];
+    particles = [];
+    score = 0;
+    speed = 3;
+    running = true;
+    gameOver = false;
+    overlay.classList.add('hidden');
+    updateUI();
+    loop();
+  }
+
+  function spawnObstacle() {
+    const color = Math.floor(Math.random() * 4);
+    const x = Math.random() * (W - OBSTACLE_W);
+    obstacles.push({ x, y: -OBSTACLE_H, color, passed: false });
+  }
+
+  function switchColor() {
+    if (!running) return;
+    player.color = (player.color + 1) % 4;
+    // particles
+    for (let i = 0; i < 8; i++) {
+      const angle = (Math.PI * 2 * i) / 8;
+      particles.push({
+        x: player.x, y: player.y,
+        vx: Math.cos(angle) * 2,
+        vy: Math.sin(angle) * 2,
+        life: 15,
+        color: COLORS[player.color]
+      });
+    }
+  }
+
+  function physics() {
+    // spawn
+    if (Math.random() < 0.02 + score * 0.0001) spawnObstacle();
+
+    // move obstacles
+    for (const o of obstacles) {
+      o.y += speed;
+      if (!o.passed && o.y > player.y) {
+        o.passed = true;
+        if (o.color === player.color) {
+          score += 10;
+          speed += 0.05;
+          updateUI();
+        } else {
+          endGame();
+          return;
+        }
+      }
+    }
+    obstacles = obstacles.filter(o => o.y < H + OBSTACLE_H);
+
+    // particles
+    particles = particles.filter(p => {
+      p.x += p.vx; p.y += p.vy; p.life--;
+      return p.life > 0;
+    });
+  }
+
+  function draw() {
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, W, H);
+
+    // obstacles
+    for (const o of obstacles) {
+      ctx.fillStyle = COLORS[o.color];
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(o.x, o.y, OBSTACLE_W, OBSTACLE_H);
+      ctx.globalAlpha = 1;
+      // label
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(COLOR_NAMES[o.color], o.x + OBSTACLE_W / 2, o.y + OBSTACLE_H / 2);
+    }
+
+    // particles
+    for (const p of particles) {
+      ctx.globalAlpha = p.life / 15;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // player
+    ctx.fillStyle = COLORS[player.color];
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, PLAYER_R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // current color indicator
+    ctx.fillStyle = COLORS[player.color];
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`当前: ${COLOR_NAMES[player.color]}`, W / 2, 30);
+  }
+
+  function loop() {
+    if (!running) return;
+    physics();
+    draw();
+    animationId = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    running = false;
+    gameOver = true;
+    cancelAnimationFrame(animationId);
+    ovTitle.textContent = '游戏结束';
+    ovText.textContent = `得分: ${score}　最高: ${best}`;
+    ovBtn.textContent = '再来一局';
+    overlay.classList.remove('hidden');
+  }
+
+  canvas.addEventListener('click', switchColor);
+  canvas.addEventListener('touchstart', e => { e.preventDefault(); switchColor(); }, { passive: false });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); switchColor(); }
+  });
+
+  ovBtn.addEventListener('click', init);
+
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', e => {
+    const now = Date.now();
+    if (now - lastTouchEnd < 300) e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false });
+
+  draw();
+})();
+</script>
+</body>
+</html>
