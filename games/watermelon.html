@@ -96,7 +96,7 @@
   const WALL = 4;
   const DROP_Y = 50;
   const GRAVITY = 0.4;
-  const MERGE_DIST = 0.9; // merge when dist < (r1+r2) * this
+  const MERGE_DIST = 1.0; // merge when dist < (r1+r2) * this
 
   // ---- canvas ----
   const canvas = document.getElementById('game');
@@ -242,11 +242,7 @@
   }
 
   function physics() {
-    // merge first
-    let pair;
-    while ((pair = findMergePair())) mergeBalls(pair[0], pair[1]);
-
-    // physics
+    // physics first
     for (const b of balls) {
       b.vy += GRAVITY;
       b.vx *= 0.995;
@@ -268,6 +264,10 @@
         if (dist < minDist && dist > 0.01) {
           const overlap = (minDist - dist) / 2;
           const nx = dx / dist, ny = dy / dist;
+          
+          // same type: don't push apart, let them merge
+          if (b.type === o.type) continue;
+          
           b.x -= nx * overlap; b.y -= ny * overlap;
           o.x += nx * overlap; o.y += ny * overlap;
 
@@ -282,6 +282,10 @@
         }
       }
     }
+
+    // merge AFTER physics so we see final positions
+    let pair;
+    while ((pair = findMergePair())) mergeBalls(pair[0], pair[1]);
 
     // game over check: any ball above line and settled
     let high = false;
