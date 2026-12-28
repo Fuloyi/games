@@ -28,23 +28,33 @@
     padding:10px 18px; font-size:14px; cursor:pointer; font-weight:bold;
   }
   #restart:active { background:#7f6a56; }
+
+  #board-wrap { position:relative; width:min(92vw,400px); height:min(92vw,400px); }
   #board {
     display:grid; grid-template-columns:repeat(4,1fr); gap:10px;
     background:#bbada0; border-radius:10px; padding:10px;
-    width:min(92vw, 400px); height:min(92vw, 400px);
+    width:100%; height:100%;
+    position:absolute; inset:0;
   }
-  .cell {
-    background:#cdc1b4; border-radius:6px;
+  .cell-bg { background:#cdc1b4; border-radius:6px; }
+
+  #tiles { position:absolute; inset:0; pointer-events:none; }
+  .tile {
+    position:absolute; border-radius:6px;
     display:flex; align-items:center; justify-content:center;
-    font-weight:bold; font-size:clamp(20px, 7vw, 36px);
-    transition:transform .08s;
+    font-weight:bold; font-size:clamp(20px,7vw,36px);
+    transition:top .12s ease, left .12s ease;
+    z-index:2;
   }
-  .cell.filled { animation:pop .12s; }
-  @keyframes pop { 0%{transform:scale(.5)} 100%{transform:scale(1)} }
+  .tile.new { animation:pop .15s; }
+  .tile.merged { animation:merge .18s; z-index:3; }
+  @keyframes pop { 0%{transform:scale(0)} 60%{transform:scale(1.1)} 100%{transform:scale(1)} }
+  @keyframes merge { 0%{transform:scale(1)} 40%{transform:scale(1.25)} 100%{transform:scale(1)} }
+
   #msg {
-    position:fixed; inset:0; background:rgba(238,228,218,.9);
+    position:fixed; inset:0; background:rgba(238,228,218,.92);
     display:flex; flex-direction:column; align-items:center; justify-content:center;
-    z-index:30; border-radius:0;
+    z-index:30;
   }
   #msg.hidden { display:none; }
   #msg h2 { font-size:40px; margin-bottom:12px; }
@@ -64,7 +74,10 @@
   <div class="score-box"><div class="label">最高</div><div class="val" id="best">0</div></div>
   <button id="restart">重来</button>
 </div>
-<div id="board"></div>
+<div id="board-wrap">
+  <div id="board"></div>
+  <div id="tiles"></div>
+</div>
 <p id="hint">滑动或方向键移动方块</p>
 <div id="msg" class="hidden">
   <h2 id="msgTitle"></h2>
@@ -75,14 +88,18 @@
 <script>
 (() => {
   const SIZE = 4;
-  const board = document.getElementById('board');
+  const GAP = 10, PAD = 10;
+  const boardEl = document.getElementById('board');
+  const tilesEl = document.getElementById('tiles');
+  const wrapEl  = document.getElementById('board-wrap');
   const scoreEl = document.getElementById('score');
-  const bestEl = document.getElementById('best');
-  const msg = document.getElementById('msg');
-  const msgTitle = document.getElementById('msgTitle');
+  const bestEl  = document.getElementById('best');
+  const msg     = document.getElementById('msg');
+  const msgTitle= document.getElementById('msgTitle');
   const msgText = document.getElementById('msgText');
 
   let grid, score, best = 0, over = false, won = false;
+  let cellSize = 0;
 
   const COLORS = {
     0:'#cdc1b4', 2:'#eee4da', 4:'#ede0c8', 8:'#f2b179',
@@ -92,95 +109,170 @@
   };
   const TEXT = v => v <= 4 ? '#776e65' : '#f9f6f2';
 
+  function calcSize() {
+    const w = wrapEl.clientWidth;
+    cellSize = (w - PAD * 2 - GAP * (SIZE - 1)) / SIZE;
+  }
+
+  function pos(i) { return PAD + i * (cellSize + GAP); }
+
+  function buildBg() {
+    boardEl.innerHTML = '';
+    for (let i = 0; i < SIZE * SIZE; i++) {
+      const d = document.createElement('div');
+      d.className = 'cell-bg';
+      boardEl.appendChild(d);
+    }
+  }
+
+  function makeTile(r, c, val) {
+    const el = document.createElement('div');
+    el.className = 'tile new';
+    el.textContent = val;
+    styleTile(el, val);
+    placeTile(el, r, c);
+    tilesEl.appendChild(el);
+    return el;
+  }
+
+  function styleTile(el, val) {
+    el.style.background = COLORS[val] || '#3c3a32';
+    el.style.color = TEXT(val);
+    el.style.fontSize = val >= 1024 ? 'clamp(16px,5vw,26px)' : 'clamp(20px,7vw,36px)';
+  }
+
+  function placeTile(el, r, c) {
+    el.style.width  = cellSize + 'px';
+    el.style.height = cellSize + 'px';
+    el.style.top  = pos(r) + 'px';
+    el.style.left = pos(c) + 'px';
+  }
+
   function init() {
-    grid = Array.from({length: SIZE}, () => Array(SIZE).fill(0));
+    calcSize();
+    buildBg();
+    grid = Array.from({length: SIZE}, () => Array(SIZE).fill(null));
     score = 0; over = false; won = false;
     msg.classList.add('hidden');
+    tilesEl.innerHTML = '';
     addTile(); addTile();
-    render();
+    updateScore();
   }
 
   function addTile() {
     const empty = [];
     for (let r = 0; r < SIZE; r++)
       for (let c = 0; c < SIZE; c++)
-        if (grid[r][c] === 0) empty.push([r, c]);
+        if (!grid[r][c]) empty.push([r, c]);
     if (!empty.length) return;
     const [r, c] = empty[Math.floor(Math.random() * empty.length)];
-    grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+    const val = Math.random() < 0.9 ? 2 : 4;
+    grid[r][c] = { val, el: makeTile(r, c, val) };
   }
 
-  function render() {
-    board.innerHTML = '';
-    for (let r = 0; r < SIZE; r++) {
-      for (let c = 0; c < SIZE; c++) {
-        const v = grid[r][c];
-        const cell = document.createElement('div');
-        cell.className = 'cell' + (v ? ' filled' : '');
-        cell.style.background = COLORS[v] || '#3c3a32';
-        cell.style.color = TEXT(v);
-        if (v >= 1024) cell.style.fontSize = 'clamp(16px,5vw,26px)';
-        cell.textContent = v || '';
-        board.appendChild(cell);
-      }
-    }
+  function updateScore() {
     scoreEl.textContent = score;
     bestEl.textContent = best;
   }
 
-  function slide(row) {
-    let arr = row.filter(v => v);
-    for (let i = 0; i < arr.length - 1; i++) {
-      if (arr[i] === arr[i + 1]) {
-        arr[i] *= 2;
-        score += arr[i];
-        if (arr[i] > best) best = arr[i];
-        if (arr[i] === 2048 && !won) { won = true; setTimeout(() => showMsg('🎉 你赢了！', '得分: ' + score), 300); }
-        arr.splice(i + 1, 1);
+  function slideRow(row) {
+    // row: array of {val, el} or null
+    let tiles = row.filter(Boolean);
+    let gained = 0;
+    let mergedFlags = [];
+
+    for (let i = 0; i < tiles.length - 1; i++) {
+      if (tiles[i].val === tiles[i + 1].val) {
+        tiles[i].val *= 2;
+        gained += tiles[i].val;
+        if (tiles[i].val > best) best = tiles[i].val;
+        if (tiles[i].val === 2048 && !won) { won = true; setTimeout(() => showMsg('🎉 你赢了！', '得分: ' + score), 400); }
+        // remove the merged tile's element
+        tiles[i + 1].el.remove();
+        tiles.splice(i + 1, 1);
+        mergedFlags.push(i);
+        i++; // skip next
       }
     }
-    while (arr.length < SIZE) arr.push(0);
-    return arr;
+
+    while (tiles.length < SIZE) tiles.push(null);
+    return { tiles, gained, mergedFlags };
   }
 
   function move(dir) {
     if (over) return;
-    const prev = JSON.stringify(grid);
-    const g = grid.map(r => [...r]);
+    calcSize();
 
-    if (dir === 'left') {
-      for (let r = 0; r < SIZE; r++) g[r] = slide(g[r]);
-    } else if (dir === 'right') {
-      for (let r = 0; r < SIZE; r++) g[r] = slide(g[r].reverse()).reverse();
-    } else if (dir === 'up') {
-      for (let c = 0; c < SIZE; c++) {
-        const col = slide(g.map(r => r[c]));
-        for (let r = 0; r < SIZE; r++) g[r][c] = col[r];
-      }
-    } else if (dir === 'down') {
-      for (let c = 0; c < SIZE; c++) {
-        const col = slide(g.map(r => r[c]).reverse()).reverse();
-        for (let r = 0; r < SIZE; r++) g[r][c] = col[r];
+    // snapshot for change detection
+    const before = grid.map(r => r.map(c => c ? c.val : 0));
+    const newGrid = Array.from({length: SIZE}, () => Array(SIZE).fill(null));
+    let totalGained = 0;
+    let anyMerge = false;
+
+    for (let i = 0; i < SIZE; i++) {
+      let line, results;
+
+      if (dir === 'left')  line = grid[i].slice();
+      if (dir === 'right') line = grid[i].slice().reverse();
+      if (dir === 'up')    line = grid.map(r => r[i]);
+      if (dir === 'down')  line = grid.map(r => r[i]).reverse();
+
+      const { tiles, gained, mergedFlags } = slideRow(line);
+      totalGained += gained;
+      if (mergedFlags.length) anyMerge = true;
+
+      // place tiles back
+      for (let j = 0; j < SIZE; j++) {
+        let t = tiles[j];
+        if (!t) continue;
+        let r, c;
+        if (dir === 'left')  { r = i; c = j; }
+        if (dir === 'right') { r = i; c = SIZE - 1 - j; }
+        if (dir === 'up')    { r = j; c = i; }
+        if (dir === 'down')  { r = SIZE - 1 - j; c = i; }
+
+        newGrid[r][c] = t;
+
+        // animate move
+        placeTile(t.el, r, c);
+
+        // handle merge animation & value update
+        const origIdx = mergedFlags.indexOf(j);
+        if (origIdx !== -1) {
+          t.el.textContent = t.val;
+          styleTile(t.el, t.val);
+          t.el.classList.remove('new');
+          t.el.classList.add('merged');
+          setTimeout(() => t.el.classList.remove('merged'), 200);
+        }
       }
     }
 
-    if (JSON.stringify(g) !== prev) {
-      grid = g;
-      addTile();
-      render();
-      if (isGameOver()) {
-        over = true;
-        setTimeout(() => showMsg('游戏结束', '得分: ' + score), 300);
-      }
+    // check if anything moved
+    const after = newGrid.map(r => r.map(c => c ? c.val : 0));
+    const changed = JSON.stringify(before) !== JSON.stringify(after);
+    if (!changed) return;
+
+    // remove .new class from all existing tiles after first move
+    tilesEl.querySelectorAll('.tile.new').forEach(el => el.classList.remove('new'));
+
+    grid = newGrid;
+    score += totalGained;
+    updateScore();
+    addTile();
+
+    if (isGameOver()) {
+      over = true;
+      setTimeout(() => showMsg('游戏结束', '得分: ' + score), 400);
     }
   }
 
   function isGameOver() {
     for (let r = 0; r < SIZE; r++)
       for (let c = 0; c < SIZE; c++) {
-        if (grid[r][c] === 0) return false;
-        if (c < SIZE - 1 && grid[r][c] === grid[r][c + 1]) return false;
-        if (r < SIZE - 1 && grid[r][c] === grid[r + 1][c]) return false;
+        if (!grid[r][c]) return false;
+        if (c < SIZE - 1 && grid[r][c].val === grid[r][c + 1].val) return false;
+        if (r < SIZE - 1 && grid[r][c].val === grid[r + 1][c].val) return false;
       }
     return true;
   }
@@ -213,6 +305,14 @@
     if (Math.max(ax, ay) < 30) return;
     if (ax > ay) move(dx > 0 ? 'right' : 'left');
     else move(dy > 0 ? 'down' : 'up');
+  });
+
+  // ---- resize ----
+  window.addEventListener('resize', () => {
+    calcSize();
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (grid[r][c]) placeTile(grid[r][c].el, r, c);
   });
 
   document.getElementById('restart').addEventListener('click', init);
