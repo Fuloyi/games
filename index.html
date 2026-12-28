@@ -15,15 +15,10 @@
   }
   h1 { font-size:36px; margin-bottom:8px; letter-spacing:6px; }
   .sub { color:#666; margin-bottom:40px; }
-  .section { width:100%; max-width:800px; margin-bottom:32px; }
-  .section-title {
-    font-size:20px; margin-bottom:16px; color:#aaa;
-    border-bottom:1px solid #333; padding-bottom:8px;
-  }
   .grid {
     display:grid;
     grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
-    gap:16px;
+    gap:16px; width:100%; max-width:800px;
   }
   .card {
     background:#1a1a2e; border:2px solid #333; border-radius:12px;
@@ -40,43 +35,27 @@
 <body>
 <h1>🎮 小游戏合集</h1>
 <p class="sub">无聊的时候来一把</p>
-
-<div class="section">
-  <div class="section-title">📱 手机端 · 触屏操作</div>
-  <div class="grid">
-    <a class="card" href="games/2048.html">
-      <div class="icon">🔢</div>
-      <div class="name">2048</div>
-      <div class="desc">滑动合并，挑战2048</div>
-    </a>
-    <a class="card" href="games/snake.html">
-      <div class="icon">🐍</div>
-      <div class="name">贪吃蛇</div>
-      <div class="desc">方向键控制，越吃越长</div>
-    </a>
-    <a class="card" href="games/tetris.html">
-      <div class="icon">🧱</div>
-      <div class="name">俄罗斯方块</div>
-      <div class="desc">经典下落消除</div>
-    </a>
-  </div>
+<div class="grid">
+  <a class="card" href="games/2048.html">
+    <div class="icon">🔢</div>
+    <div class="name">2048</div>
+    <div class="desc">滑动合并，挑战2048</div>
+  </a>
+  <a class="card" href="games/snake.html">
+    <div class="icon">🐍</div>
+    <div class="name">贪吃蛇</div>
+    <div class="desc">越吃越长，经典耐玩</div>
+  </a>
+  <a class="card" href="games/tetris.html">
+    <div class="icon">🧱</div>
+    <div class="name">俄罗斯方块</div>
+    <div class="desc">下落消除，经典中的经典</div>
+  </a>
+  <a class="card" href="games/breakout.html">
+    <div class="icon">🧊</div>
+    <div class="name">打砖块</div>
+    <div class="desc">弹球消除所有砖块</div>
+  </a>
 </div>
-
-<div class="section">
-  <div class="section-title">💻 电脑端 · 键盘操作</div>
-  <div class="grid">
-    <a class="card" href="games/snake.html">
-      <div class="icon">🐍</div>
-      <div class="name">贪吃蛇</div>
-      <div class="desc">方向键 / WASD 控制</div>
-    </a>
-    <a class="card" href="games/tetris.html">
-      <div class="icon">🧱</div>
-      <div class="name">俄罗斯方块</div>
-      <div class="desc">方向键控制，空格直落</div>
-    </a>
-  </div>
-</div>
-
 </body>
 </html>
